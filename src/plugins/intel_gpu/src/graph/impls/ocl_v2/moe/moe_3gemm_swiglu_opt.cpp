@@ -360,6 +360,16 @@ protected:
 #    define N_BLOCK      4
 #    define SUBGROUP_NUM 8
 
+// Keep the default tile for other shapes. On Xe2+ the group-64, small-intermediate
+// decode shape benefits from amortizing the activation staging over more outputs.
+size_t get_gemv_n_block(const MOECompressed::Config& config, gpu_arch arch) {
+    if (arch >= gpu_arch::xe2 && config.hidden_size == 2048 && config.inter_size == 512 &&
+        config.group_size == 64 && config.top_k == 8 && config.num_expert == 256 && config.num_shared_expert == 0) {
+        return 16;
+    }
+    return N_BLOCK;
+}
+
 // group_size == SIZE_MAX means per-channel compression: a single group spans the whole K
 size_t get_group_size(const MOECompressed::Config& config, size_t k) {
     return config.group_size == std::numeric_limits<size_t>::max() ? k : config.group_size;
@@ -402,7 +412,7 @@ void check_gemv_shape(const RuntimeParams& params) {
                     ".");
     // Implied by the checks above (fake_gs >= 2 * SUBGROUP_SIZE >= 32). The batched GEMV dispatch
     // {.., SG, N / N_BLOCK} / {1, SG, SUBGROUP_NUM} is uniform only for N a multiple of N_BLOCK * SUBGROUP_NUM.
-    constexpr size_t n_align = N_BLOCK * SUBGROUP_NUM;
+    const size_t n_align = get_gemv_n_block(config, params.get_device_info().arch) * SUBGROUP_NUM;
     OPENVINO_ASSERT(hidden_size % n_align == 0 && inter_size % n_align == 0,
                     "MoE GEMV kernel requires hidden_size=",
                     hidden_size,
@@ -427,7 +437,7 @@ void add_common_consts(const RuntimeParams& params, JitConstants& jit) {
     jit.make("EXPERT_NUM", desc->_config.num_expert);
     jit.make("HIDDEN_SIZE", desc->_config.hidden_size);
     jit.make("INTERMEDIATE_SIZE", desc->_config.inter_size);
-    jit.make("N_BLOCK", N_BLOCK);
+    jit.make("N_BLOCK", get_gemv_n_block(desc->_config, info.arch));
     jit.make("SUBGROUP_SIZE", info.arch >= gpu_arch::xe2 ? 32 : 16);
     jit.make("SUBGROUP_NUM", SUBGROUP_NUM);
     jit.make("GATE_UP_GROUP_SIZE", gate_up_group_size);
@@ -1750,6 +1760,7 @@ public:
         _intermediate_size = static_cast<int>(cur_moe->_config.inter_size);
 
         const size_t subgroup_size = instance.get_impl_params()->get_device_info().arch >= gpu_arch::xe2 ? 32 : 16;
+        const size_t n_block = get_gemv_n_block(cur_moe->_config, instance.get_impl_params()->get_device_info().arch);
 
         auto batch_mem_ptr = get_batched_gemv_expert_ids(stream, instance, scratch, token_num);
         if (!batch_mem_ptr) {
@@ -1813,7 +1824,7 @@ public:
                                            *stage_gate_up,
                                            args_gate_up,
                                            {scratch.up},
-                                           {token_num * compute_experts, subgroup_size, static_cast<size_t>(_intermediate_size / N_BLOCK)},
+                                           {token_num * compute_experts, subgroup_size, static_cast<size_t>(_intermediate_size) / n_block},
                                            {1, subgroup_size, SUBGROUP_NUM});
 
             // scratch.y = down(scratch.up) * routing_weight for all (token, expert) pairs
@@ -1831,7 +1842,7 @@ public:
                                       *stage_down,
                                       args_down,
                                       {scratch.y},
-                                      {token_num * compute_experts, subgroup_size, static_cast<size_t>(_hidden_size / N_BLOCK)},
+                                      {token_num * compute_experts, subgroup_size, static_cast<size_t>(_hidden_size) / n_block},
                                       {1, subgroup_size, SUBGROUP_NUM});
 
             ret = exec_batched_gemv_reduce(ret_event, instance, scratch, token_num);
