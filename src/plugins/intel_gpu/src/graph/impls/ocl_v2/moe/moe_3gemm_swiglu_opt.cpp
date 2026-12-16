@@ -363,8 +363,8 @@ protected:
 // Keep the default tile for other shapes. On Xe2+ the group-64, small-intermediate
 // decode shape benefits from amortizing the activation staging over more outputs.
 size_t get_gemv_n_block(const MOECompressed::Config& config, gpu_arch arch) {
-    if (arch >= gpu_arch::xe2 && config.hidden_size == 2048 && config.inter_size == 512 &&
-        config.group_size == 64 && config.top_k == 8 && config.num_expert == 256 && config.num_shared_expert == 0) {
+    if (arch >= gpu_arch::xe2 && config.hidden_size == 2048 && config.inter_size == 512 && config.group_size == 64 && config.top_k == 8 &&
+        config.num_expert == 256 && config.num_shared_expert == 0) {
         return 16;
     }
     return N_BLOCK;
@@ -481,11 +481,9 @@ void add_common_consts(const RuntimeParams& params, JitConstants& jit) {
     const auto down_wdt = params.get_input_layout(static_cast<size_t>(MOE3GemmInputIndex::WEIGHT_2)).data_type;
     // Load eight adjacent group-64 chunks together without changing weight storage
     // or the order of the per-group arithmetic. Keep other shapes on the original path.
-    const bool load_eight_groups = get_gemv_n_block(desc->_config, info.arch) == 16 &&
-                                  desc->_otd.lru_expert_num == 0 &&
-                                  params.get_input_layout(0).data_type == ov::element::f16 &&
-                                  gate_wdt == ov::element::u4 && up_wdt == ov::element::u4 &&
-                                  down_wdt == ov::element::u4;
+    const bool load_eight_groups = get_gemv_n_block(desc->_config, info.arch) == 16 && desc->_otd.lru_expert_num == 0 &&
+                                   params.get_input_layout(0).data_type == ov::element::f16 && gate_wdt == ov::element::u4 && up_wdt == ov::element::u4 &&
+                                   down_wdt == ov::element::u4;
     jit.make("U4_GROUP_LOAD8", load_eight_groups ? 1 : 0);
     jit.make("GATE_WEIGHT_DT", moe_weight_code(gate_wdt));
     jit.make("UP_WEIGHT_DT", moe_weight_code(up_wdt));
