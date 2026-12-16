@@ -20,10 +20,9 @@
 #include "../../common/random_generator.hpp"
 #include "../test_utils/test_utils.h"
 #include "common_test_utils/common_utils.hpp"
+#include "common_test_utils/test_assertions.hpp"
 #include "moe_3gemm_fused_inst.h"
 #include "moe_3gemm_test_data.h"
-#include "common_test_utils/common_utils.hpp"
-#include "common_test_utils/test_assertions.hpp"
 #include "registry/implementation_manager.hpp"
 
 using namespace cldnn;
@@ -950,7 +949,6 @@ TEST_P(moe_3gemm_compressed_gpu_random, moe_accuracy_test_random) {
         return mem;
     };
 
-
     auto create_f16_tensor = [&](const std::vector<ov::float16>& values, int64_t b, int64_t f, int64_t y, int64_t x) {
         auto mem = engine.allocate_memory({data_types::f16, format::bfyx, {b, f, y, x}});
         set_values(mem, values);
@@ -1155,8 +1153,7 @@ TEST_P(moe_3gemm_compressed_gpu_random, moe_accuracy_test_random) {
 
 INSTANTIATE_TEST_SUITE_P(smoke,
                          moe_3gemm_compressed_gpu_random,
-                         ::testing::Combine(::testing::Values(cldnn::MoERouterFused::RoutingType::SOFTMAX,
-                                                              cldnn::MoERouterFused::RoutingType::SIGMOID_BIAS),
+                         ::testing::Combine(::testing::Values(cldnn::MoERouterFused::RoutingType::SOFTMAX, cldnn::MoERouterFused::RoutingType::SIGMOID_BIAS),
                                             ::testing::Values(Moe3GemmTestParams{1, true, 128, 256, 4, 2, 128},
                                                               Moe3GemmTestParams{16, true, 128, 256, 4, 2, 128},
                                                               Moe3GemmTestParams{1, false, 128, 256, 4, 2, 128},
@@ -1187,8 +1184,7 @@ INSTANTIATE_TEST_SUITE_P(smoke_sub128_group_size,
 // which avoids gather/scatter/CPU-sync overhead of the prefill GEMM path.
 INSTANTIATE_TEST_SUITE_P(smoke_batched_gemv_mtp,
                          moe_3gemm_compressed_gpu_random,
-                         ::testing::Combine(::testing::Values(cldnn::MoERouterFused::RoutingType::SOFTMAX,
-                                                              cldnn::MoERouterFused::RoutingType::SIGMOID_BIAS),
+                         ::testing::Combine(::testing::Values(cldnn::MoERouterFused::RoutingType::SOFTMAX, cldnn::MoERouterFused::RoutingType::SIGMOID_BIAS),
                                             ::testing::Values(Moe3GemmTestParams{2, true, 128, 256, 4, 2, 128},
                                                               Moe3GemmTestParams{4, true, 128, 256, 4, 2, 128},
                                                               Moe3GemmTestParams{8, true, 128, 256, 4, 2, 128},
@@ -1207,8 +1203,7 @@ INSTANTIATE_TEST_SUITE_P(smoke_batched_gemv_mtp,
 // The mlp_reduce local size must divide hidden_size; some drivers reject non-uniform work-groups.
 INSTANTIATE_TEST_SUITE_P(smoke_batched_gemv_hidden_not_multiple_of_1024,
                          moe_3gemm_compressed_gpu_random,
-                         ::testing::Combine(::testing::Values(cldnn::MoERouterFused::RoutingType::SOFTMAX,
-                                                              cldnn::MoERouterFused::RoutingType::SIGMOID_BIAS),
+                         ::testing::Combine(::testing::Values(cldnn::MoERouterFused::RoutingType::SOFTMAX, cldnn::MoERouterFused::RoutingType::SIGMOID_BIAS),
                                             ::testing::Values(Moe3GemmTestParams{1, true, 2816, 512, 4, 2, 128},
                                                               Moe3GemmTestParams{2, true, 2816, 512, 4, 2, 128})));
 
@@ -1306,7 +1301,6 @@ TEST_P(moe_3gemm_compressed_gpu_shared_random, moe_accuracy_test_shared_expert_r
         get_test_stream().finish();
         return mem;
     };
-
 
     auto create_f16_tensor = [&](const std::vector<ov::float16>& values, int64_t b, int64_t f, int64_t y, int64_t x) {
         auto mem = engine.allocate_memory({data_types::f16, format::bfyx, {b, f, y, x}});
@@ -1508,8 +1502,7 @@ INSTANTIATE_TEST_SUITE_P(smoke_batched_gemv_mtp_shared,
 // Shared-expert variant of smoke_batched_gemv_hidden_not_multiple_of_1024 (REDUCE_COUNT = MAX_TOPK + 1).
 INSTANTIATE_TEST_SUITE_P(smoke_batched_gemv_hidden_not_multiple_of_1024_shared,
                          moe_3gemm_compressed_gpu_shared_random,
-                         ::testing::Values(Moe3GemmTestParams{1, true, 2816, 512, 4, 2, 128},
-                                           Moe3GemmTestParams{2, true, 2816, 512, 4, 2, 128}));
+                         ::testing::Values(Moe3GemmTestParams{1, true, 2816, 512, 4, 2, 128}, Moe3GemmTestParams{2, true, 2816, 512, 4, 2, 128}));
 
 TEST_P(moe_3gemm_compressed_gpu_u4, moe_accuracy_test_u4) {
     auto routing_type = GetParam();
@@ -1672,8 +1665,7 @@ INSTANTIATE_TEST_SUITE_P(smoke,
                          ::testing::Values(cldnn::MoERouterFused::RoutingType::SOFTMAX, cldnn::MoERouterFused::RoutingType::SIGMOID_BIAS));
 
 // Symmetric quantization tests (i4/i8 weights, no zero points)
-class moe_3gemm_compressed_gpu_symmetric_random : public ::testing::TestWithParam<std::tuple<cldnn::MoERouterFused::RoutingType, Moe3GemmTestParams>> {
-};
+class moe_3gemm_compressed_gpu_symmetric_random : public ::testing::TestWithParam<std::tuple<cldnn::MoERouterFused::RoutingType, Moe3GemmTestParams>> {};
 
 TEST_P(moe_3gemm_compressed_gpu_symmetric_random, moe_accuracy_test_symmetric) {
     const auto& [routing_type, param] = GetParam();
@@ -1857,8 +1849,7 @@ TEST_P(moe_3gemm_compressed_gpu_symmetric_random, moe_accuracy_test_symmetric) {
 
 INSTANTIATE_TEST_SUITE_P(smoke,
                          moe_3gemm_compressed_gpu_symmetric_random,
-                         ::testing::Combine(::testing::Values(cldnn::MoERouterFused::RoutingType::SOFTMAX,
-                                                              cldnn::MoERouterFused::RoutingType::SIGMOID_BIAS),
+                         ::testing::Combine(::testing::Values(cldnn::MoERouterFused::RoutingType::SOFTMAX, cldnn::MoERouterFused::RoutingType::SIGMOID_BIAS),
                                             ::testing::Values(Moe3GemmTestParams{1, true, 128, 256, 4, 2, 128, true},
                                                               Moe3GemmTestParams{16, true, 128, 256, 4, 2, 128, true},
                                                               Moe3GemmTestParams{1, false, 128, 256, 4, 2, 128, true},
@@ -2126,8 +2117,7 @@ struct expert_mask_test_result {
     std::vector<std::vector<int>> topk;
 };
 
-void build_expert_mask_cpu(const int32_t* topk_id_buf, int max_tokens, int max_topk, int max_expert_num,
-                           expert_mask_test_result& result) {
+void build_expert_mask_cpu(const int32_t* topk_id_buf, int max_tokens, int max_topk, int max_expert_num, expert_mask_test_result& result) {
     result.pred_flag.assign(max_expert_num, 0);
     result.batch.assign(max_expert_num, {});
     result.topk.assign(max_expert_num, {});
@@ -2196,8 +2186,7 @@ class moe_3gemm_compressed_gpu_mixed_dtype : public ::testing::TestWithParam<Moe
 public:
     static std::string GetTestCaseName(const testing::TestParamInfo<MoeMixedDtypeParams>& obj) {
         const auto& p = obj.param;
-        return std::string(p.gate_up_u4 ? "gate_up_u4" : "gate_up_u8") + (p.down_u4 ? "_down_u4" : "_down_u8") + "_seq" +
-               std::to_string(p.seq_len);
+        return std::string(p.gate_up_u4 ? "gate_up_u4" : "gate_up_u8") + (p.down_u4 ? "_down_u4" : "_down_u8") + "_seq" + std::to_string(p.seq_len);
     }
 };
 
